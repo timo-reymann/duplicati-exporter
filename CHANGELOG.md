@@ -1,3 +1,10 @@
+# [0.2.0](https://github.com/timo-reymann/duplicati-exporter/compare/v0.1.1...v0.2.0) (2026-12-22)
+
+
+### Features
+
+* add mTLS client certificate and CA override support ([d8e957f](https://github.com/timo-reymann/duplicati-exporter/commit/d8e957fb4fb1a114993f7fc28e5413ab9eb8a905))
+
 ## [0.1.1](https://github.com/timo-reymann/duplicati-exporter/compare/v0.1.0...v0.1.1) (2026-10-16)
 
 
