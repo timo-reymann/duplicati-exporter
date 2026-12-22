@@ -86,7 +86,10 @@ func newTestServer(t *testing.T, api *fakeDuplicati) (*Server, *webhook.Store) {
 	if err != nil {
 		t.Fatalf("parse url: %v", err)
 	}
-	client := duplicati.NewClient(u, "secret", "", false, 5*time.Second)
+	client, err := duplicati.NewClient(u, duplicati.ClientOptions{Password: "secret", Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
 	info, err := duplicati.Discover(context.Background(), client)
 	if err != nil {
 		t.Fatalf("Discover() error = %v", err)

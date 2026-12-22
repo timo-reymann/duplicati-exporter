@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +84,76 @@ func TestParseInsecureSkipVerify(t *testing.T) {
 	}
 	if !cfg.Servers[0].InsecureSkipVerify {
 		t.Error("InsecureSkipVerify = false, want true")
+	}
+}
+
+func TestParseTLSFiles(t *testing.T) {
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	cert := filepath.Join(dir, "client.pem")
+	key := filepath.Join(dir, "client-key.pem")
+	for _, p := range []string{ca, cert, key} {
+		if err := os.WriteFile(p, []byte("data"), 0o600); err != nil {
+			t.Fatalf("write %s: %v", p, err)
+		}
+	}
+
+	cfg, err := Parse([]string{
+		"--server", "url=https://x;password=y;ca=" + ca + ";client-cert=" + cert + ";client-key=" + key,
+	})
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	sc := cfg.Servers[0]
+	if sc.CAFile != ca {
+		t.Errorf("CAFile = %q, want %q", sc.CAFile, ca)
+	}
+	if sc.ClientCertFile != cert {
+		t.Errorf("ClientCertFile = %q, want %q", sc.ClientCertFile, cert)
+	}
+	if sc.ClientKeyFile != key {
+		t.Errorf("ClientKeyFile = %q, want %q", sc.ClientKeyFile, key)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("Validate() error = %v", err)
+	}
+}
+
+func TestValidateTLSFiles(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.pem")
+	if err := os.WriteFile(good, []byte("data"), 0o600); err != nil {
+		t.Fatalf("write %s: %v", good, err)
+	}
+	missing := filepath.Join(dir, "missing.pem")
+
+	tests := []struct {
+		name   string
+		mutate func(*ServerConfig)
+		want   string
+	}{
+		{"cert without key", func(s *ServerConfig) { s.ClientCertFile = good }, "must be set together"},
+		{"key without cert", func(s *ServerConfig) { s.ClientKeyFile = good }, "must be set together"},
+		{"missing ca", func(s *ServerConfig) { s.CAFile = missing }, "ca:"},
+		{"missing cert", func(s *ServerConfig) { s.ClientCertFile = missing; s.ClientKeyFile = good }, "client-cert:"},
+		{"missing key", func(s *ServerConfig) { s.ClientCertFile = good; s.ClientKeyFile = missing }, "client-key:"},
+		{"ca is directory", func(s *ServerConfig) { s.CAFile = dir }, "must be a file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Parse([]string{"--server", "url=https://d.example.com;password=x"})
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			tt.mutate(&cfg.Servers[0])
+			err = cfg.Validate()
+			if err == nil {
+				t.Fatal("Validate() error = nil, want error")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Validate() error = %v, want contains %q", err, tt.want)
+			}
+		})
 	}
 }
 
