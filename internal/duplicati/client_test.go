@@ -117,7 +117,11 @@ func (f *fakeDuplicati) client(t *testing.T) *Client {
 	if err != nil {
 		t.Fatalf("parse url: %v", err)
 	}
-	return NewClient(u, f.password, "", false, 5*time.Second)
+	c, err := NewClient(u, ClientOptions{Password: f.password, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	return c
 }
 
 func TestClientLoginAndRequest(t *testing.T) {
@@ -168,9 +172,12 @@ func TestClientServerStateTupleObjects(t *testing.T) {
 func TestClientInvalidPassword(t *testing.T) {
 	f := newFakeDuplicati(t)
 	u, _ := url.Parse(f.server.URL)
-	c := NewClient(u, "wrong", "", false, 5*time.Second)
+	c, err := NewClient(u, ClientOptions{Password: "wrong", Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
 
-	_, err := c.SystemInfo(context.Background())
+	_, err = c.SystemInfo(context.Background())
 	if !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("SystemInfo() error = %v, want ErrUnauthorized", err)
 	}
@@ -206,7 +213,10 @@ func TestClientReLoginOn401(t *testing.T) {
 func TestClientFixedToken(t *testing.T) {
 	f := newFakeDuplicati(t)
 	u, _ := url.Parse(f.server.URL)
-	c := NewClient(u, "", f.token, false, 5*time.Second)
+	c, err := NewClient(u, ClientOptions{Token: f.token, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
 
 	if _, err := c.SystemInfo(context.Background()); err != nil {
 		t.Fatalf("SystemInfo() error = %v", err)
@@ -227,7 +237,10 @@ func TestClientProgressStateNotFound(t *testing.T) {
 func TestClientInsecureSkipVerify(t *testing.T) {
 	f := newFakeDuplicati(t)
 	u, _ := url.Parse(f.server.URL)
-	c := NewClient(u, f.password, "", true, 5*time.Second)
+	c, err := NewClient(u, ClientOptions{Password: f.password, InsecureSkipVerify: true, Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
 	if _, err := c.SystemInfo(context.Background()); err != nil {
 		t.Fatalf("SystemInfo() error = %v", err)
 	}

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -37,21 +39,85 @@ type Client struct {
 	token string
 }
 
+// ClientOptions configures a Client.
+type ClientOptions struct {
+	// Password is the Duplicati web UI/API password (mutually exclusive with Token).
+	Password string
+	// Token is a pre-issued API token (mutually exclusive with Password).
+	Token string
+	// Timeout caps every request. Zero defaults to 10s.
+	Timeout time.Duration
+
+	// TLS settings. All files are read at construction time so that unreadable
+	// or malformed material fails at startup instead of on the first scrape.
+
+	// InsecureSkipVerify disables verification of the server certificate.
+	InsecureSkipVerify bool
+	// CAFile is a PEM file with CAs used to verify the server certificate,
+	// overriding the system roots.
+	CAFile string
+	// ClientCertFile and ClientKeyFile hold the client certificate presented
+	// during the TLS handshake (mTLS towards the server). They must be set
+	// together.
+	ClientCertFile string
+	ClientKeyFile  string
+}
+
 // NewClient builds a client for the given endpoint.
-func NewClient(baseURL *url.URL, password, token string, insecureSkipVerify bool, timeout time.Duration) *Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if insecureSkipVerify {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // opt-in via --server flag
+func NewClient(baseURL *url.URL, opts ClientOptions) (*Client, error) {
+	tlsCfg := &tls.Config{}
+	custom := false
+
+	if opts.InsecureSkipVerify {
+		tlsCfg.InsecureSkipVerify = true //nolint:gosec // opt-in via --server flag
+		custom = true
 	}
-	if timeout <= 0 {
-		timeout = 10 * time.Second
+	if opts.CAFile != "" {
+		pool, err := caPool(opts.CAFile)
+		if err != nil {
+			return nil, err
+		}
+		tlsCfg.RootCAs = pool
+		custom = true
+	}
+	if opts.ClientCertFile != "" || opts.ClientKeyFile != "" {
+		if opts.ClientCertFile == "" || opts.ClientKeyFile == "" {
+			return nil, errors.New("duplicati: client-cert and client-key must be set together")
+		}
+		pair, err := tls.LoadX509KeyPair(opts.ClientCertFile, opts.ClientKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("duplicati: load client certificate: %w", err)
+		}
+		tlsCfg.Certificates = []tls.Certificate{pair}
+		custom = true
+	}
+
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if custom {
+		transport.TLSClientConfig = tlsCfg
+	}
+	if opts.Timeout <= 0 {
+		opts.Timeout = 10 * time.Second
 	}
 	return &Client{
 		baseURL:  baseURL,
-		client:   &http.Client{Timeout: timeout, Transport: transport},
-		password: password,
-		fixedTok: token,
+		client:   &http.Client{Timeout: opts.Timeout, Transport: transport},
+		password: opts.Password,
+		fixedTok: opts.Token,
+	}, nil
+}
+
+// caPool reads a PEM file and returns a cert pool with its certificates.
+func caPool(path string) (*x509.CertPool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("duplicati: read CA file %s: %w", path, err)
 	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(data) {
+		return nil, fmt.Errorf("duplicati: CA file %s contains no PEM certificates", path)
+	}
+	return pool, nil
 }
 
 // BaseURL returns the configured endpoint.

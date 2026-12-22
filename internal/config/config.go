@@ -29,6 +29,14 @@ type ServerConfig struct {
 	Token string
 	// InsecureSkipVerify disables TLS certificate verification.
 	InsecureSkipVerify bool
+	// CAFile is a PEM file with CAs used to verify the server certificate,
+	// overriding the system roots.
+	CAFile string
+	// ClientCertFile and ClientKeyFile hold the client certificate presented
+	// during the TLS handshake (mTLS towards the server or its reverse proxy).
+	// They must be set together.
+	ClientCertFile string
+	ClientKeyFile  string
 }
 
 // Config holds the fully parsed exporter configuration.
@@ -226,6 +234,12 @@ func parseServer(raw string) (*ServerConfig, error) {
 				return nil, fmt.Errorf("--server: invalid insecure-skip-verify value %q", value)
 			}
 			sc.InsecureSkipVerify = b
+		case "ca", "ca-file", "root-ca":
+			sc.CAFile = value
+		case "client-cert", "client-cert-file":
+			sc.ClientCertFile = value
+		case "client-key", "client-key-file":
+			sc.ClientKeyFile = value
 		default:
 			return nil, fmt.Errorf("--server: unknown key %q", key)
 		}
@@ -330,6 +344,23 @@ func (c *Config) Validate() error {
 		}
 		if s.Password != "" && s.Token != "" {
 			errs = append(errs, fmt.Errorf("%s: password and token are mutually exclusive", prefix))
+		}
+		if (s.ClientCertFile == "") != (s.ClientKeyFile == "") {
+			errs = append(errs, fmt.Errorf("%s: client-cert and client-key must be set together", prefix))
+		}
+		for name, path := range map[string]string{
+			"ca":          s.CAFile,
+			"client-cert": s.ClientCertFile,
+			"client-key":  s.ClientKeyFile,
+		} {
+			if path == "" {
+				continue
+			}
+			if fi, err := os.Stat(path); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %s: %w", prefix, name, err))
+			} else if fi.IsDir() {
+				errs = append(errs, fmt.Errorf("%s: %s must be a file, got directory %q", prefix, name, path))
+			}
 		}
 	}
 

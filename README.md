@@ -107,6 +107,9 @@ $ duplicati-exporter \
 | `password` | one of | Web-UI/API password (used for `POST /api/v1/auth/login`) |
 | `token` | one of | Pre-issued API token (skips login) |
 | `insecure-skip-verify` | no | Skip TLS certificate verification (`true`/`false`) |
+| `ca` | no | PEM file with CAs used to verify the server certificate (overrides the system roots) |
+| `client-cert` | no | PEM client certificate presented during the TLS handshake (requires `client-key`) |
+| `client-key` | no | PEM private key belonging to `client-cert` |
 
 A bare URL (`--server https://backup1:8200`) is accepted as a shorthand for
 `url=…`; you still need to supply `password` or `token`.
@@ -114,6 +117,22 @@ A bare URL (`--server https://backup1:8200`) is accepted as a shorthand for
 Separate keys with `;`. To use a literal `;` (or `\`) inside a value such as a
 password, escape it with a backslash: `password=a\;b`. Several servers can also be
 supplied as `DUPLICATI_EXPORTER_SERVER_<n>` environment variables.
+
+**mTLS towards Duplicati or its reverse proxy.** Duplicati itself does not
+validate client certificates, but a reverse proxy in front of it can require
+them — for example a Traefik `tls.options` with `clientAuth`, or Cloudflare's
+edge mTLS for a proxied hostname. Point the exporter at the proxy and hand it
+the client certificate:
+
+```console
+$ duplicati-exporter \
+    --server 'name=primary;url=https://duplicati.example.com;password=secret;client-cert=/certs/client.pem;client-key=/certs/client-key.pem'
+```
+
+Use `ca` when the endpoint presents a certificate that is not chained to a
+public CA (e.g. an internal reverse proxy with a private certificate). TLS
+material is read once at startup, so unreadable or malformed files abort the
+exporter before it starts serving.
 
 **Validation and discovery happen at startup.** On boot the exporter validates every
 flag, logs in to each endpoint and resolves:

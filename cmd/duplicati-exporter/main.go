@@ -107,7 +107,22 @@ func discoverAll(ctx context.Context, cfg *config.Config, logger *slog.Logger) (
 	targets := make([]*collector.Target, 0, len(cfg.Servers))
 
 	for _, sc := range cfg.Servers {
-		client := duplicati.NewClient(sc.URL, sc.Password, sc.Token, sc.InsecureSkipVerify, cfg.APITimeout)
+		client, err := duplicati.NewClient(sc.URL, duplicati.ClientOptions{
+			Password: sc.Password,
+			Token:    sc.Token,
+			Timeout:  cfg.APITimeout,
+
+			InsecureSkipVerify: sc.InsecureSkipVerify,
+			CAFile:             sc.CAFile,
+			ClientCertFile:     sc.ClientCertFile,
+			ClientKeyFile:      sc.ClientKeyFile,
+		})
+		if err != nil {
+			logger.Error("build client failed",
+				slog.String("server", sc.NameOrHost()),
+				slog.Any("err", err))
+			return nil, 1
+		}
 
 		discoverCtx, cancel := context.WithTimeout(ctx, 3*cfg.APITimeout+5*time.Second)
 		info, err := duplicati.Discover(discoverCtx, client)

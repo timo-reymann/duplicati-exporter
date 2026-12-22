@@ -133,7 +133,10 @@ func TestDiscoverFailsOnUnreachableEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse url: %v", err)
 	}
-	c := NewClient(u, "secret", "", false, time.Second)
+	c, err := NewClient(u, ClientOptions{Password: "secret", Timeout: time.Second})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
 	if _, err := Discover(context.Background(), c); err == nil {
 		t.Fatal("Discover() error = nil, want error")
 	}
