@@ -321,6 +321,41 @@ webhook.
   is up)
 - `GET /-/ready` — readiness
 
+## Comparison with Duplicati 2.4.x built-in Prometheus metrics
+
+From canary [2.4.1.104 (2026-12-05)](https://forum.duplicati.com/t/release-2-4-1-104-canary-2026-12-05/23107)
+and beta 2.4.2.0, Duplicati itself can export Prometheus metrics: at the end of
+each run it writes a file for the
+[node_exporter textfile collector](https://docs.duplicati.com/monitoring-and-notifications/sending-reports-via-email/sending-prometheus-metrics)
+(`--prometheus-textfile`) or pushes to a Pushgateway (`--prometheus-pushgateway-url`).
+This covers the run result, start/end time and duration, warnings/errors,
+files and bytes examined/added/modified/deleted, backend transfer volumes,
+retry attempts and destination quota (when the destination reports it) —
+gauges labeled `backup` and `operation`, replaced on every run.
+
+That output is a per-run snapshot produced on the machine Duplicati runs on.
+This exporter takes a different angle and the two complement each other:
+
+| | Built-in (2.4.x) | This exporter |
+|---|---|---|
+| Delivery | File for the textfile collector or Pushgateway push, written at the end of each run | Pull via `/metrics`, plus optional webhook |
+| Backup that never ran | Not visible — only completed runs are reported | `duplicati_backup_stale` compares the scheduled `NextRun` with the last finished/successful backup |
+| Schedule | Not exposed | `duplicati_backup_next_run_time`, `duplicati_backup_schedule_last_run_time` |
+| Multiple machines | One file (or Pushgateway group) per machine and backup; aggregation is up to you | Several `--server` endpoints in one exporter with consistent `machine_*` labels |
+| Backup history | Current run only | Per-version `duplicati_backup_fileset_*` metrics from the stored filesets |
+| Machine state | Not exposed | Paused scheduler, current progress, open notifications, server version/OS info |
+| Quota | Total and free, when the destination reports it | Total, free and assigned quota from the API, independent of a run |
+| Requirements | node_exporter on the Duplicati host (or a Pushgateway) | Network access to the Duplicati API; mTLS to the endpoint supported |
+
+**When to use what.** The built-in output is the simplest choice for a single
+Duplicati host that already runs node_exporter, and the only one that can
+report restore/compact runs (`--prometheus-operations`). Use this exporter when
+backups run on several machines, when a missed run (not just a failed one) must
+trigger an alert, or when you want schedule, fileset and machine metrics in the
+same series as the per-run data. The two also work side by side: built-in
+metrics for per-run detail on the Duplicati host, this exporter for centralized
+alerting across machines.
+
 ## Motivation
 
 Duplicati reports backup health only through its own web UI and REST API, so a
@@ -373,6 +408,11 @@ $ make build   # cross-compile into dist/
 
 ### Alternatives
 
+- **Duplicati 2.4.x built-in Prometheus output** — from canary 2.4.1.104 and
+  beta 2.4.2.0, Duplicati can write metrics for the node_exporter textfile
+  collector or push them to a Pushgateway. Use it when you monitor a single
+  Duplicati host; see the [comparison above](#comparison-with-duplicati-24x-built-in-prometheus-metrics)
+  for where this exporter differs.
 - Scrape Duplicati's JSON API directly with a generic exporter
 - Use Duplicati's own notifications / `send-http` reporting without Prometheus
 
