@@ -1,5 +1,6 @@
 duplicati-exporter
 ===
+[![Standard Readme Style](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 [![LICENSE](https://img.shields.io/github/license/timo-reymann/duplicati-exporter)](https://github.com/timo-reymann/duplicati-exporter/blob/main/LICENSE)
 [![CircleCI](https://circleci.com/gh/timo-reymann/duplicati-exporter.svg?style=shield)](https://app.circleci.com/pipelines/github/timo-reymann/duplicati-exporter)
 [![Codecov](https://codecov.io/gh/timo-reymann/duplicati-exporter/branch/main/graph/badge.svg)](https://codecov.io/gh/timo-reymann/duplicati-exporter)
@@ -20,31 +21,20 @@ duplicati-exporter
     and fileset metrics for Prometheus.
 </p>
 
-## Features
+## Background
 
-- **Pull-based, stateless** — polls the Duplicati HTTP API inside the `/metrics`
-  handler. No background timers, no internal cache drift, restarts are trivially safe.
-- **Multi-machine** — scrape several Duplicati instances from a single exporter.
-  Each machine is polled independently; one machine being down does not affect
-  metrics from the others.
-- **Staleness detection** — Duplicati's own schedule (`NextRun`) is compared with the
-  last finished and last successful (newest remote fileset) backups, so alerts can be
-  based on *freshness* rather than a single fail flag.
-- **Timezone aware** — every timestamp is exposed as a UTC Unix epoch (seconds), even
-  for API fields that Duplicati renders in the server's configured timezone.
-- **Webhook ingestion (optional)** — accepts Duplicati `send-http` reports on
-  `/report` for per-run transfer deltas, `ParsedResult` and error/warning text, which
-  are not available through the API.
-- **Durable by design** — the API is the source of truth, and Duplicati persists the
-  metadata in its own database. A restart of the exporter (or a webhook that arrives
-  while the exporter is down) does not lose history.
+Duplicati reports backup health only through its own web UI and REST API, so a
+failed or stale backup is easy to miss. This exporter turns that state into
+Prometheus metrics, so backup freshness can be alerted on with the same
+tooling and dashboards as everything else.
 
-## Requirements
+## Install
+
+### Requirements
 
 - A [Duplicati](https://duplicati.com) server reachable over HTTP(S) with API access
 - Prometheus (or any other scraper) to collect the metrics
 
-## Installation
 
 ### Binary
 
@@ -321,6 +311,25 @@ webhook.
   is up)
 - `GET /-/ready` — readiness
 
+## Features
+
+- **Pull-based, stateless** — polls the Duplicati HTTP API inside the `/metrics`
+  handler. No background timers, no internal cache drift, restarts are trivially safe.
+- **Multi-machine** — scrape several Duplicati instances from a single exporter.
+  Each machine is polled independently; one machine being down does not affect
+  metrics from the others.
+- **Staleness detection** — Duplicati's own schedule (`NextRun`) is compared with the
+  last finished and last successful (newest remote fileset) backups, so alerts can be
+  based on *freshness* rather than a single fail flag.
+- **Timezone aware** — every timestamp is exposed as a UTC Unix epoch (seconds), even
+  for API fields that Duplicati renders in the server's configured timezone.
+- **Webhook ingestion (optional)** — accepts Duplicati `send-http` reports on
+  `/report` for per-run transfer deltas, `ParsedResult` and error/warning text, which
+  are not available through the API.
+- **Durable by design** — the API is the source of truth, and Duplicati persists the
+  metadata in its own database. A restart of the exporter (or a webhook that arrives
+  while the exporter is down) does not lose history.
+
 ## Comparison with Duplicati 2.4.x built-in Prometheus metrics
 
 From canary [2.4.1.104 (2026-12-05)](https://forum.duplicati.com/t/release-2-4-1-104-canary-2026-12-05/23107)
@@ -356,28 +365,10 @@ same series as the per-run data. The two also work side by side: built-in
 metrics for per-run detail on the Duplicati host, this exporter for centralized
 alerting across machines.
 
-## Motivation
-
-Duplicati reports backup health only through its own web UI and REST API, so a
-failed or stale backup is easy to miss. This exporter turns that state into
-Prometheus metrics, so backup freshness can be alerted on with the same
-tooling and dashboards as everything else.
-
 ## Documentation
 
 - Metric catalogue and configuration reference above
 - [`examples/`](examples) — Prometheus scrape config, alert rules and a demo stack
-
-## Contributing
-I love your input! I want to make contributing to this project as easy and transparent as possible, whether it's:
-
-- Reporting a bug
-- Discussing the current state of the configuration
-- Submitting a fix
-- Proposing new features
-- Becoming a maintainer
-
-To get started please read the [Contribution Guidelines](./CONTRIBUTING.md).
 
 ## Development
 
@@ -415,6 +406,17 @@ $ make build   # cross-compile into dist/
   for where this exporter differs.
 - Scrape Duplicati's JSON API directly with a generic exporter
 - Use Duplicati's own notifications / `send-http` reporting without Prometheus
+
+## Contributing
+I love your input! I want to make contributing to this project as easy and transparent as possible, whether it's:
+
+- Reporting a bug
+- Discussing the current state of the configuration
+- Submitting a fix
+- Proposing new features
+- Becoming a maintainer
+
+To get started please read the [Contribution Guidelines](./CONTRIBUTING.md).
 
 ## License
 
